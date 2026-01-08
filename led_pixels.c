@@ -29,6 +29,32 @@ void InitPixels(void){
 }
 
 /*
+ * Parpadea uno o mas leds en un rango de un color y a una velocidad dada
+ * Parámetros:
+ * n = índice del primer led
+ * m = índice del último led
+ * x = veces que hay que parpadear
+ * c = color
+ * ms_h = tiempo de parpadeo encendido
+ * ms_l = tiempo de parpadeo apagado
+ */
+void BlinkPixel(int n, int m, int x, int32 c, int16 ms_hi, int16 ms_lo){
+	if(n < 0 || m >= PIX_NUM_LEDS || n > m) return;	//no permito que este fuera de rango
+	
+	for(int i = 0; i < x; i++){
+		//enciendo los leds
+		LlenarDeColor(n, m, c);
+		MostrarPixels();
+		delay_ms(ms_hi);
+
+		//apago los leds
+		LlenarDeColor(n, m, PIX_NEGRO);
+		MostrarPixels();
+		delay_ms(ms_lo);
+	}
+}
+
+/*
  * Escribe el color RGB en el LED n
  * Parámetros: n = índice, r/g/b = componentes de color
  */
