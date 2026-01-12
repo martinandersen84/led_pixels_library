@@ -39,7 +39,7 @@ void InitPixels(void){
  * ms_l = tiempo de parpadeo apagado
  */
 void BlinkPixel(int n, int m, int x, int32 c, int16 ms_hi, int16 ms_lo){
-	if(n < 0 || m >= PIX_NUM_LEDS || n > m) return;	//no permito que este fuera de rango
+	if(m >= PIX_NUM_LEDS || n > m) return;	//no permito que este fuera de rango
 	
 	for(int i = 0; i < x; i++){
 		//enciendo los leds
