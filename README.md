@@ -1,6 +1,6 @@
 # 🚀 LED Pixels Library
 
-¡Bienvenido a la librería **LED Pixels**! Esta biblioteca está diseñada para controlar tiras de LEDs basadas en los drivers **WS2811/WS2812** desde un PIC a 32 MHz usando CCS C.
+¡Bienvenido a la librería **LED Pixels**! Esta biblioteca está diseñada para controlar tiras de LEDs basadas en los drivers **WS2811/WS2812** desde un PIC16F1 a 16, 24, 32 o 48 MHz usando CCS C.
 
 ---
 
@@ -12,7 +12,7 @@
 4. 🎨 Colores Predefinidos  
 5. 💡 Ejemplos de Uso  
 6. 🛠️ Consejos y Buenas Prácticas  
-7. 📜 Historial de Versiones  
+7. ⏱️ Tiempos medidos  
 8. 🔓 Licencia  
 
 ---
@@ -53,8 +53,14 @@
 // Opciones de configuración (activar con #define):
 // - PIX_400KHZ         : transmisión a 400 kHz (principalmente WS2811; WS2812/WS2812B pueden no funcionar)
 // - PIX_RGB            : orden de bytes RGB (por defecto GRB)
-// - PIX_DELAY_TIMER2   : usar Timer2 para el reset de 50 µs
+// - PIX_DELAY_TIMER2   : usar Timer2 para el tiempo de reset (no bloquea)
+// - PIX_RESET_US       : tiempo en bajo entre tramas, por defecto 300 µs
 ```
+
+El tiempo de reset por defecto es de **300 µs** porque los WS2812B actuales
+necesitan más de 280 µs para mostrar los datos; los WS2811 y WS2812 antiguos se
+conforman con 50 µs (`#define PIX_RESET_US 50`). Con `PIX_DELAY_TIMER2` el
+máximo es de unos 340 µs a 48 MHz.
 
 ---
 
@@ -123,6 +129,26 @@ void main() {
   - 400KHz: seguro para WS2811 en cualquier frecuencia soportada.  
   - 800KHz: solo en 32MHz y 48MHz, recomendado para WS2812/WS2812B.  
   - WS2812/WS2812B pueden no funcionar correctamente a 400KHz.  
+
+---
+
+## ⏱️ Tiempos medidos
+
+Medidos sobre el código compilado (CCS 5.118) con un intérprete del PIC16F1 que
+cuenta ciclos; los de 32 MHz, también en un PIC16F1825 con analizador lógico.
+Todos los modos envían bien 85 LEDs.
+
+| Reloj / velocidad | Alto del 0 | Alto del 1 | Periodo de bit |
+|---|---|---|---|
+| 48 MHz / 800 kHz | 333 ns | 833 ns | 1,25 µs |
+| 32 MHz / 800 kHz | 250 ns | 875 ns | 1,25 µs |
+| 48 MHz / 400 kHz | 500 ns | 1,25 µs | 2,5 µs |
+| 32 MHz / 400 kHz | 500 ns | 1,25 µs | 2,5 µs |
+| 24 MHz / 400 kHz | 667 ns | 1,5 µs | 2,5 µs |
+| 16 MHz / 400 kHz | 500 ns | 1,75 µs | 2,5 µs |
+
+El último bit de cada byte es algo más largo (el bucle se ejecuta con la línea
+en bajo), lo que no afecta a los LEDs.
 
 ---
 

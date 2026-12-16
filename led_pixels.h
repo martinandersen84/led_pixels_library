@@ -56,7 +56,11 @@
  * funcionamiento predeterminado. Para leds RGB usar esto:
  * #define PIX_RGB
  * 
- * Entre cada trama de datos deben transcurrir 50uS. Podemos usar un delay,
+ * Entre cada trama de datos la linea tiene que estar en bajo un tiempo de reset:
+ * mas de 50uS en WS2811 y WS2812 antiguos, mas de 280uS en WS2812B actuales.
+ * Por defecto son 300uS; se puede cambiar con:
+ * #define PIX_RESET_US	300
+ * Podemos usar un delay,
  * que bloquea la ejecucion del programa o podemos usar el Timer 2 para poder
  * seguir ejecutando instrucciones. Es recomendable usar el Timer 2 para generar
  * el delay y no atascar el programa.
@@ -102,6 +106,18 @@
  * ---------------------------------------------------------------------------*/
 
 /* --------------------------------- VERSIONES --------------------------------
+ * 
+ * v0.4 (16/Diciembre/2026)
+ * -32MHz a 400KHz: el bit 0 de cada byte salia con el valor del bit 7, el
+ * periodo era de 2.12us en vez de 2.5us y la linea podia quedar en alto al
+ * terminar. Ahora: 500ns / 1.25us / 2.5us
+ * -48MHz a 400KHz: no compilaba y la rutina en ensamblador escribia en RAM de
+ * Pixels. Se sustituye por una rutina en C con los mismos tiempos que a 32MHz
+ * -Ya no hacen falta PIX_ASM_PORT ni PIX_ASM_BIT, solo PIX_PIN
+ * -GetPixelColor devolvia el color mal (desbordaba al desplazar un int8 y
+ * en GRB cambiaba rojo y verde)
+ * -Tiempo de reset entre tramas configurable con PIX_RESET_US, por defecto
+ * 300us (WS2812B actuales piden mas de 280us)
  * 
  * v0.3.2 (24/Mayo/2017)
  * -Se incluye la funcion Wheel
@@ -157,17 +173,21 @@
 	#warning "Velocidad no probada. Velocidades soportadas: 16MHz, 24MHz, 32MHz, 48MHz"
 #endif
 
-#if (getenv("CLOCK") == 48000000) && defined(PIX_800KHZ)
-	#ifndef PIX_ASM_PORT
-		#error "ERROR: PIX_ASM_PORT no definido. Define: #define PIX_ASM_PORT 0x0E (reemplaza con la dirección correcta del puerto)"
-	#endif
+#ifndef PIX_PIN
+	#error "ERROR: PIX_PIN no definido"
+#endif
 
-	#ifndef PIX_ASM_BIT
-		#error "ERROR: PIX_ASM_BIT no definido. Define: #define PIX_ASM_BIT 5 (reemplaza con el número de bit correcto)"
-	#endif
-#else
-	#ifndef PIX_PIN
-		#error "ERROR: PIX_PIN no definido"
+//Tiempo en bajo entre tramas para que los LEDs muestren los datos (reset).
+//WS2811 y WS2812 antiguos piden mas de 50us; WS2812B actuales, mas de 280us.
+#ifndef PIX_RESET_US
+	#define PIX_RESET_US	300
+#endif
+
+#ifdef PIX_DELAY_TIMER2
+	//Cuentas de Timer2 (divisor 16, cuenta a CLOCK/64) para PIX_RESET_US
+	#define PIX_T2_PERIODO	((getenv("CLOCK") / 64000) * PIX_RESET_US / 1000)
+	#if PIX_T2_PERIODO > 256
+		#error "PIX_RESET_US demasiado largo para Timer2 a esta velocidad"
 	#endif
 #endif
 
@@ -177,7 +197,7 @@
 	#if PIX_NUM_LEDS > 85
 		//Solo podemos usar un maximo de 85 leds.
 		//Cada led usa 3 bytes, y nuestro contador de envio es un INT
-		#error "PIX_NUM_LEDS tiene que ser menor a 85"
+		#error "PIX_NUM_LEDS tiene que ser 85 como maximo"
 	#elif (PIX_NUM_LEDS*3) > getenv("RAM")
 		#error "Tu PIC no tiene suficiente RAM para tantos LEDs"
 	#endif

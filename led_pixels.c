@@ -2,26 +2,15 @@
 
 /*
  * Inicializa la librería:
- * - Configura Timer2 si es necesario (para el reset de 50us)
+ * - Configura Timer2 si es necesario (para el reset entre tramas)
  * - Pone el pin de datos en LOW
  * - Limpia el buffer de pixels (todos en negro)
  */
 void InitPixels(void){
-	//Configura timer para desbordar cada 50uS, pero no genera interrupcion
+	//Configura Timer2 para desbordar cada PIX_RESET_US, pero no genera interrupcion
 #ifdef PIX_DELAY_TIMER2
-	#if getenv("CLOCK") == 48000000
-		// Para 48 MHz: 48/4 = 12, divisor 4 → 3MHz, 3MHz*50us=150-1=149
-		setup_timer_2(T2_DIV_BY_4, 149, 1);
-	#elif getenv("CLOCK") == 32000000
-		// Para 32 MHz: 32/4 = 8, divisor 4 → 2MHz, 2MHz*50us=100-1=99
-		setup_timer_2(T2_DIV_BY_4, 99, 1);
-	#elif getenv("CLOCK") == 24000000
-		// Para 24 MHz: 24/4 = 6, divisor 4 → 1.5MHz, 1.5MHz*50us=75-1=74
-		setup_timer_2(T2_DIV_BY_4, 74, 1);
-	#elif getenv("CLOCK") == 16000000
-		// Para 16 MHz: 16/4 = 4, divisor 4 → 1MHz, 1MHz*50us=50-1=49
-		setup_timer_2(T2_DIV_BY_4, 49, 1);
-	#endif
+	//Timer2 con divisor 16: cuenta a CLOCK/64
+	setup_timer_2(T2_DIV_BY_16, PIX_T2_PERIODO - 1, 1);
 	disable_interrupts(INT_TIMER2);
 #endif
 	output_low(PIX_PIN);
@@ -148,10 +137,10 @@ int32 GetPixelColor(int n){
 		
 #ifdef PIX_RGB
 		//para led RGB
-		return (int32)((Pixels[ofs] << 16) | (Pixels[ofs + 1] <<  8) | (Pixels[ofs + 2]));
+		return ((int32)Pixels[ofs] << 16) | ((int32)Pixels[ofs + 1] << 8) | Pixels[ofs + 2];
 #else
 		//para leds GRB
-		return (int32)((Pixels[ofs + 1] <<  8) | (Pixels[ofs] << 16) | (Pixels[ofs + 2]));
+		return ((int32)Pixels[ofs + 1] << 16) | ((int32)Pixels[ofs] << 8) | Pixels[ofs + 2];
 #endif
 		
 	}
@@ -240,7 +229,7 @@ int i;				//Loop
 	i = PIX_NUM_BYTES;	//Numero de bytes a enviar
 	
 #ifdef PIX_DELAY_TIMER2
-	//Espero a que hayan transcurrido 50uS antes de volver a enviar
+	//Espero a que haya transcurrido el tiempo de reset antes de volver a enviar
 	while(TMR2IF == FALSE){delay_cycles(1);}
 #endif
 
@@ -263,7 +252,7 @@ int i;				//Loop
 //Para bit 1: T1H=10*83.33ns=833ns, T1L=5*83.33ns=416ns
 
 
-// ===== VERSION EN C (COMENTADA) =====
+
 SendByte48_800:				//Clk	Instr   Tiempo
 	//bit7 ---
 	output_high(PIX_PIN);	//0		1       83.33ns
@@ -348,563 +337,99 @@ Salto48_800:
 Listo48_800:
 	output_low(PIX_PIN);	//8
 	delay_cycles(4);		//6		3
-	//Fin de transmisio
-
-// ===== VERSION EN ASM (ACTIVA) =====
-// 15 instrucciones por cada bit: HHHHHxxxxxLLLLL
-// Para bit 0: T0H=5*83.33ns=416ns, T0L=10*83.33ns=833ns
-// Para bit 1: T1H=10*83.33ns=833ns, T1L=5*83.33ns=416ns
-/*#asm asis
-SendByte48_800:
-	; ===== BIT 7 =====
-	BSF		PIX_ASM_PORT, PIX_ASM_BIT		; [0] PIX = 1 (equivalente: output_high(PIX_PIN))
-	NOP						; [1] delay 1 ciclo
-	NOP						; [2] delay 1 ciclo
-	NOP						; [3] delay 1 ciclo (equivalente: delay_cycles(3))
-	BTFSC	INDF0, 7		; [4] test bit 7, skip if clear (equivalente: if(!bit_test(INDF0, 7)))
-	GOTO	Skip_B7			; [5] si bit=1, salta clear del pin
-	BCF		PIX_ASM_PORT, PIX_ASM_BIT		; [5] PIX = 0 si bit=0 (equivalente: output_low(PIX_PIN))
-Skip_B7:
-	NOP						; [6] delay 1 ciclo
-	NOP						; [7] delay 1 ciclo
-	NOP						; [8] delay 1 ciclo
-	NOP						; [9] delay 1 ciclo (equivalente: delay_cycles(4))
-	BCF		PIX_ASM_PORT, PIX_ASM_BIT		; [10] PIX = 0 (equivalente: output_low(PIX_PIN))
-	NOP						; [11] delay 1 ciclo
-	NOP						; [12] delay 1 ciclo
-	NOP						; [13] delay 1 ciclo
-	NOP						; [14] delay 1 ciclo (equivalente: delay_cycles(4))
-	
-	; ===== BIT 6 =====
-	BSF		PIX_ASM_PORT, PIX_ASM_BIT		; [0] PIX = 1
-	NOP						; [1] delay
-	NOP						; [2] delay
-	NOP						; [3] delay
-	BTFSC	INDF0, 6		; [4] test bit 6
-	GOTO	Skip_B6			; [5] skip if bit=1
-	BCF		PIX_ASM_PORT, PIX_ASM_BIT		; [5] PIX = 0 si bit=0
-Skip_B6:
-	NOP						; [6] delay
-	NOP						; [7] delay
-	NOP						; [8] delay
-	NOP						; [9] delay
-	BCF		PIX_ASM_PORT, PIX_ASM_BIT		; [10] PIX = 0
-	NOP						; [11] delay
-	NOP						; [12] delay
-	NOP						; [13] delay
-	NOP						; [14] delay
-	
-	; ===== BIT 5 =====
-	BSF		PIX_ASM_PORT, PIX_ASM_BIT		; [0] PIX = 1
-	NOP						; [1] delay
-	NOP						; [2] delay
-	NOP						; [3] delay
-	BTFSC	INDF0, 5		; [4] test bit 5
-	GOTO	Skip_B5			; [5] skip if bit=1
-	BCF		PIX_ASM_PORT, PIX_ASM_BIT		; [5] PIX = 0 si bit=0
-Skip_B5:
-	NOP						; [6] delay
-	NOP						; [7] delay
-	NOP						; [8] delay
-	NOP						; [9] delay
-	BCF		PIX_ASM_PORT, PIX_ASM_BIT		; [10] PIX = 0
-	NOP						; [11] delay
-	NOP						; [12] delay
-	NOP						; [13] delay
-	NOP						; [14] delay
-	
-	; ===== BIT 4 =====
-	BSF		PIX_ASM_PORT, PIX_ASM_BIT		; [0] PIX = 1
-	NOP						; [1] delay
-	NOP						; [2] delay
-	NOP						; [3] delay
-	BTFSC	INDF0, 4		; [4] test bit 4
-	GOTO	Skip_B4			; [5] skip if bit=1
-	BCF		PIX_ASM_PORT, PIX_ASM_BIT		; [5] PIX = 0 si bit=0
-Skip_B4:
-	NOP						; [6] delay
-	NOP						; [7] delay
-	NOP						; [8] delay
-	NOP						; [9] delay
-	BCF		PIX_ASM_PORT, PIX_ASM_BIT		; [10] PIX = 0
-	NOP						; [11] delay
-	NOP						; [12] delay
-	NOP						; [13] delay
-	NOP						; [14] delay
-	
-	; ===== BIT 3 =====
-	BSF		PIX_ASM_PORT, PIX_ASM_BIT		; [0] PIX = 1
-	NOP						; [1] delay
-	NOP						; [2] delay
-	NOP						; [3] delay
-	BTFSC	INDF0, 3		; [4] test bit 3
-	GOTO	Skip_B3			; [5] skip if bit=1
-	BCF		PIX_ASM_PORT, PIX_ASM_BIT		; [5] PIX = 0 si bit=0
-Skip_B3:
-	NOP						; [6] delay
-	NOP						; [7] delay
-	NOP						; [8] delay
-	NOP						; [9] delay
-	BCF		PIX_ASM_PORT, PIX_ASM_BIT		; [10] PIX = 0
-	NOP						; [11] delay
-	NOP						; [12] delay
-	NOP						; [13] delay
-	NOP						; [14] delay
-	
-	; ===== BIT 2 =====
-	BSF		PIX_ASM_PORT, PIX_ASM_BIT		; [0] PIX = 1
-	NOP						; [1] delay
-	NOP						; [2] delay
-	NOP						; [3] delay
-	BTFSC	INDF0, 2		; [4] test bit 2
-	GOTO	Skip_B2			; [5] skip if bit=1
-	BCF		PIX_ASM_PORT, PIX_ASM_BIT		; [5] PIX = 0 si bit=0
-Skip_B2:
-	NOP						; [6] delay
-	NOP						; [7] delay
-	NOP						; [8] delay
-	NOP						; [9] delay
-	BCF		PIX_ASM_PORT, PIX_ASM_BIT		; [10] PIX = 0
-	NOP						; [11] delay
-	NOP						; [12] delay
-	NOP						; [13] delay
-	NOP						; [14] delay
-	
-	; ===== BIT 1 =====
-	BSF		PIX_ASM_PORT, PIX_ASM_BIT		; [0] PIX = 1
-	NOP						; [1] delay
-	NOP						; [2] delay
-	NOP						; [3] delay
-	BTFSC	INDF0, 1		; [4] test bit 1
-	GOTO	Skip_B1			; [5] skip if bit=1
-	BCF		PIX_ASM_PORT, PIX_ASM_BIT		; [5] PIX = 0 si bit=0
-Skip_B1:
-	NOP						; [6] delay
-	NOP						; [7] delay
-	NOP						; [8] delay
-	NOP						; [9] delay
-	BCF		PIX_ASM_PORT, PIX_ASM_BIT		; [10] PIX = 0
-	NOP						; [11] delay
-	NOP						; [12] delay
-	NOP						; [13] delay
-	NOP						; [14] delay
-	
-	; ===== BIT 0 =====
-	BSF		PIX_ASM_PORT, PIX_ASM_BIT		; [0] PIX = 1
-	NOP						; [1] delay
-	NOP						; [2] delay
-	NOP						; [3] delay
-	BTFSC	INDF0, 0		; [4] test bit 0
-	GOTO	Skip_B0			; [5] skip if bit=1
-	BCF		PIX_ASM_PORT, PIX_ASM_BIT		; [5] PIX = 0 si bit=0
-Skip_B0:
-	NOP						; [6] delay
-	NOP						; [7] delay
-	NOP						; [8] delay
-	NOP						; [9] delay
-	BCF		PIX_ASM_PORT, PIX_ASM_BIT		; [10] PIX = 0
-	
-	; ===== CONTROL DE LOOP =====
-	DECFSZ	i, F			; [11] decrementar contador (equivalente: decrementar i)
-	GOTO	Salto48_800		; [12] si no es cero, continuar
-	GOTO	Listo48_800		; [13] si es cero, terminar
-
-Salto48_800:
-	INCF	FSR0L, F		; [14] incrementar puntero (equivalente: FSR0L++)
-	GOTO	SendByte48_800	; [0-1] volver al inicio
-
-Listo48_800:
-	NOP						; [14] delay
-	NOP						; [15] delay
-	NOP						; [16] delay (equivalente: delay_cycles(3))
-	; Fin de transmision
-#endasm*/
+	//Fin de transmision
 
 #else
 //Envio de datos a 400Khz (48Mhz clock)
-//30 instrucciones por cada bit: HHHHHHxxxxxxLLLLLLLLLLLLLLLL
-//OUT instructions:              ^     ^     ^               (T=0,6,12)
+//30 ciclos por bit de 83.33ns = 2.5us (400KHz)
+//T0H = 6 ciclos = 500ns  (WS2811: 500ns +-150ns)
+//T1H = 15 ciclos = 1.25us (WS2811: 1.2us +-150ns)
+//El control del bucle se hace con la linea ya en bajo, despues del bit 0.
 
-/*
-// ===== VERSION EN C (COMENTADA) =====
-SendByte48_400:				//Clk	Instr   Tiempo
+SendByte48_400:				//Clk
 	//bit7 ---
-	output_high(PIX_PIN);	//0		1       83.33ns
-	delay_cycles(4);		//1-4	4       333.33ns
-	if(!bit_test(INDF0, 7))	//5		1       83.33ns
-		output_low(PIX_PIN);//6		1       83.33ns
-	delay_cycles(5);		//7-11	5       416.67ns
-	output_low(PIX_PIN);	//12		1       83.33ns
-	delay_cycles(17);		//13-29	17      1.41us
+	output_high(PIX_PIN);	//0
+	delay_cycles(4);		//1-4
+	if(!bit_test(INDF0, 7))	//5
+		output_low(PIX_PIN);//6		T0H = 6 ciclos
+	delay_cycles(8);		//7-14
+	output_low(PIX_PIN);	//15		T1H = 15 ciclos
+	delay_cycles(14);		//16-29
 	
 	//bit6 ---
-	output_high(PIX_PIN);	//0		1
-	delay_cycles(4);		//1-4	4
-	if(!bit_test(INDF0, 6))	//5		1
-		output_low(PIX_PIN);//6		1
-	delay_cycles(5);		//7-11	5
-	output_low(PIX_PIN);	//12		1
-	delay_cycles(17);		//13-29	17
+	output_high(PIX_PIN);	//0
+	delay_cycles(4);		//1-4
+	if(!bit_test(INDF0, 6))	//5
+		output_low(PIX_PIN);//6		T0H = 6 ciclos
+	delay_cycles(8);		//7-14
+	output_low(PIX_PIN);	//15		T1H = 15 ciclos
+	delay_cycles(14);		//16-29
 	
 	//bit5 ---
-	output_high(PIX_PIN);	//0		1
-	delay_cycles(4);		//1-4	4
-	if(!bit_test(INDF0, 5))	//5		1
-		output_low(PIX_PIN);//6		1
-	delay_cycles(5);		//7-11	5
-	output_low(PIX_PIN);	//12		1
-	delay_cycles(17);		//13-29	17
+	output_high(PIX_PIN);	//0
+	delay_cycles(4);		//1-4
+	if(!bit_test(INDF0, 5))	//5
+		output_low(PIX_PIN);//6		T0H = 6 ciclos
+	delay_cycles(8);		//7-14
+	output_low(PIX_PIN);	//15		T1H = 15 ciclos
+	delay_cycles(14);		//16-29
 	
 	//bit4 ---
-	output_high(PIX_PIN);	//0		1
-	delay_cycles(4);		//1-4	4
-	if(!bit_test(INDF0, 4))	//5		1
-		output_low(PIX_PIN);//6		1
-	delay_cycles(5);		//7-11	5
-	output_low(PIX_PIN);	//12		1
-	delay_cycles(17);		//13-29	17
+	output_high(PIX_PIN);	//0
+	delay_cycles(4);		//1-4
+	if(!bit_test(INDF0, 4))	//5
+		output_low(PIX_PIN);//6		T0H = 6 ciclos
+	delay_cycles(8);		//7-14
+	output_low(PIX_PIN);	//15		T1H = 15 ciclos
+	delay_cycles(14);		//16-29
 	
 	//bit3 ---
-	output_high(PIX_PIN);	//0		1
-	delay_cycles(4);		//1-4	4
-	if(!bit_test(INDF0, 3))	//5		1
-		output_low(PIX_PIN);//6		1
-	delay_cycles(5);		//7-11	5
-	output_low(PIX_PIN);	//12		1
-	delay_cycles(17);		//13-29	17
+	output_high(PIX_PIN);	//0
+	delay_cycles(4);		//1-4
+	if(!bit_test(INDF0, 3))	//5
+		output_low(PIX_PIN);//6		T0H = 6 ciclos
+	delay_cycles(8);		//7-14
+	output_low(PIX_PIN);	//15		T1H = 15 ciclos
+	delay_cycles(14);		//16-29
 	
 	//bit2 ---
-	output_high(PIX_PIN);	//0		1
-	delay_cycles(4);		//1-4	4
-	if(!bit_test(INDF0, 2))	//5		1
-		output_low(PIX_PIN);//6		1
-	delay_cycles(5);		//7-11	5
-	output_low(PIX_PIN);	//12		1
-	delay_cycles(17);		//13-29	17
+	output_high(PIX_PIN);	//0
+	delay_cycles(4);		//1-4
+	if(!bit_test(INDF0, 2))	//5
+		output_low(PIX_PIN);//6		T0H = 6 ciclos
+	delay_cycles(8);		//7-14
+	output_low(PIX_PIN);	//15		T1H = 15 ciclos
+	delay_cycles(14);		//16-29
 	
 	//bit1 ---
-	output_high(PIX_PIN);	//0		1
-	delay_cycles(4);		//1-4	4
-	if(!bit_test(INDF0, 1))	//5		1
-		output_low(PIX_PIN);//6		1
-	delay_cycles(5);		//7-11	5
-	output_low(PIX_PIN);	//12		1
-	delay_cycles(17);		//13-29	17
+	output_high(PIX_PIN);	//0
+	delay_cycles(4);		//1-4
+	if(!bit_test(INDF0, 1))	//5
+		output_low(PIX_PIN);//6		T0H = 6 ciclos
+	delay_cycles(8);		//7-14
+	output_low(PIX_PIN);	//15		T1H = 15 ciclos
+	delay_cycles(14);		//16-29
 	
 	//bit0 ---
-	output_high(PIX_PIN);	//0		1
-	delay_cycles(4);		//1-4	4
-	if(!bit_test(INDF0, 0))	//5		1
-		output_low(PIX_PIN);	//6		1
-	delay_cycles(5);		//7-11	5
-	output_low(PIX_PIN);	//12		1
+	output_high(PIX_PIN);	//0
+	delay_cycles(4);		//1-4
+	if(!bit_test(INDF0, 0))	//5
+		output_low(PIX_PIN);//6		T0H = 6 ciclos
+	delay_cycles(8);		//7-14
+	output_low(PIX_PIN);	//15		T1H = 15 ciclos
 	
 #asm
-	DECFSZ	i, F			//13	1	decrementar contador de bytes enviados, si es cero salta 1 -> listo.
-	GOTO	Salto48_400		//14	2	salta 1 instruccion
-	GOTO	Listo48_400		//15	2	todo enviado. Salir
+	DECFSZ	i, F			//decrementar contador de bytes, si es cero salta -> listo
+	GOTO	Salto48_400
+	GOTO	Listo48_400
 #endasm
 Salto48_400:
-	FSR0L++;				//16	1	incrementar puntero
-	delay_cycles(12);		//17-28	12
-	goto SendByte48_400;	//29		2	vuelve al principio
-
-Listo48_400:	
-	delay_cycles(16);		//14-29	16
-*/
-
-// ===== VERSION EN ASM (ACTIVA) =====
-// 30 instrucciones por cada bit: HHHHHHxxxxxxLLLLLLLLLLLLLLLL
-// Para bit 0: T0H=6*83.33ns=500ns, T0L=24*83.33ns=2us
-// Para bit 1: T1H=18*83.33ns=1.5us, T1L=12*83.33ns=1us
-#asm asis
-SendByte48_400:
-	; ===== BIT 7 =====
-	BSF		PIX_ASM_PORT, PIX_ASM_BIT		; [0] PIX = 1
-	NOP						; [1] delay
-	NOP						; [2] delay
-	NOP						; [3] delay
-	NOP						; [4] delay
-	BTFSC	INDF0, 7		; [5] test bit 7
-	GOTO	Skip_B7_400		; [6] skip if bit=1
-	BCF		PIX_ASM_PORT, PIX_ASM_BIT		; [6] PIX = 0 si bit=0
-Skip_B7_400:
-	NOP						; [7] delay
-	NOP						; [8] delay
-	NOP						; [9] delay
-	NOP						; [10] delay
-	NOP						; [11] delay
-	BCF		PIX_ASM_PORT, PIX_ASM_BIT		; [12] PIX = 0
-	NOP						; [13] delay
-	NOP						; [14] delay
-	NOP						; [15] delay
-	NOP						; [16] delay
-	NOP						; [17] delay
-	NOP						; [18] delay
-	NOP						; [19] delay
-	NOP						; [20] delay
-	NOP						; [21] delay
-	NOP						; [22] delay
-	NOP						; [23] delay
-	NOP						; [24] delay
-	NOP						; [25] delay
-	NOP						; [26] delay
-	NOP						; [27] delay
-	NOP						; [28] delay
-	NOP						; [29] delay
-	
-	; ===== BIT 6 =====
-	BSF		PIX_ASM_PORT, PIX_ASM_BIT		; [0] PIX = 1
-	NOP						; [1] delay
-	NOP						; [2] delay
-	NOP						; [3] delay
-	NOP						; [4] delay
-	BTFSC	INDF0, 6		; [5] test bit 6
-	GOTO	Skip_B6_400		; [6] skip if bit=1
-	BCF		PIX_ASM_PORT, PIX_ASM_BIT		; [6] PIX = 0 si bit=0
-Skip_B6_400:
-	NOP						; [7] delay
-	NOP						; [8] delay
-	NOP						; [9] delay
-	NOP						; [10] delay
-	NOP						; [11] delay
-	BCF		PIX_ASM_PORT, PIX_ASM_BIT		; [12] PIX = 0
-	NOP						; [13] delay
-	NOP						; [14] delay
-	NOP						; [15] delay
-	NOP						; [16] delay
-	NOP						; [17] delay
-	NOP						; [18] delay
-	NOP						; [19] delay
-	NOP						; [20] delay
-	NOP						; [21] delay
-	NOP						; [22] delay
-	NOP						; [23] delay
-	NOP						; [24] delay
-	NOP						; [25] delay
-	NOP						; [26] delay
-	NOP						; [27] delay
-	NOP						; [28] delay
-	NOP						; [29] delay
-	
-	; ===== BIT 5 =====
-	BSF		PIX_ASM_PORT, PIX_ASM_BIT		; [0] PIX = 1
-	NOP						; [1] delay
-	NOP						; [2] delay
-	NOP						; [3] delay
-	NOP						; [4] delay
-	BTFSC	INDF0, 5		; [5] test bit 5
-	GOTO	Skip_B5_400		; [6] skip if bit=1
-	BCF		PIX_ASM_PORT, PIX_ASM_BIT		; [6] PIX = 0 si bit=0
-Skip_B5_400:
-	NOP						; [7] delay
-	NOP						; [8] delay
-	NOP						; [9] delay
-	NOP						; [10] delay
-	NOP						; [11] delay
-	BCF		PIX_ASM_PORT, PIX_ASM_BIT		; [12] PIX = 0
-	NOP						; [13] delay
-	NOP						; [14] delay
-	NOP						; [15] delay
-	NOP						; [16] delay
-	NOP						; [17] delay
-	NOP						; [18] delay
-	NOP						; [19] delay
-	NOP						; [20] delay
-	NOP						; [21] delay
-	NOP						; [22] delay
-	NOP						; [23] delay
-	NOP						; [24] delay
-	NOP						; [25] delay
-	NOP						; [26] delay
-	NOP						; [27] delay
-	NOP						; [28] delay
-	NOP						; [29] delay
-	
-	; ===== BIT 4 =====
-	BSF		PIX_ASM_PORT, PIX_ASM_BIT		; [0] PIX = 1
-	NOP						; [1] delay
-	NOP						; [2] delay
-	NOP						; [3] delay
-	NOP						; [4] delay
-	BTFSC	INDF0, 4		; [5] test bit 4
-	GOTO	Skip_B4_400		; [6] skip if bit=1
-	BCF		PIX_ASM_PORT, PIX_ASM_BIT		; [6] PIX = 0 si bit=0
-Skip_B4_400:
-	NOP						; [7] delay
-	NOP						; [8] delay
-	NOP						; [9] delay
-	NOP						; [10] delay
-	NOP						; [11] delay
-	BCF		PIX_ASM_PORT, PIX_ASM_BIT		; [12] PIX = 0
-	NOP						; [13] delay
-	NOP						; [14] delay
-	NOP						; [15] delay
-	NOP						; [16] delay
-	NOP						; [17] delay
-	NOP						; [18] delay
-	NOP						; [19] delay
-	NOP						; [20] delay
-	NOP						; [21] delay
-	NOP						; [22] delay
-	NOP						; [23] delay
-	NOP						; [24] delay
-	NOP						; [25] delay
-	NOP						; [26] delay
-	NOP						; [27] delay
-	NOP						; [28] delay
-	NOP						; [29] delay
-	
-	; ===== BIT 3 =====
-	BSF		PIX_ASM_PORT, PIX_ASM_BIT		; [0] PIX = 1
-	NOP						; [1] delay
-	NOP						; [2] delay
-	NOP						; [3] delay
-	NOP						; [4] delay
-	BTFSC	INDF0, 3		; [5] test bit 3
-	GOTO	Skip_B3_400		; [6] skip if bit=1
-	BCF		PIX_ASM_PORT, PIX_ASM_BIT		; [6] PIX = 0 si bit=0
-Skip_B3_400:
-	NOP						; [7] delay
-	NOP						; [8] delay
-	NOP						; [9] delay
-	NOP						; [10] delay
-	NOP						; [11] delay
-	BCF		PIX_ASM_PORT, PIX_ASM_BIT		; [12] PIX = 0
-	NOP						; [13] delay
-	NOP						; [14] delay
-	NOP						; [15] delay
-	NOP						; [16] delay
-	NOP						; [17] delay
-	NOP						; [18] delay
-	NOP						; [19] delay
-	NOP						; [20] delay
-	NOP						; [21] delay
-	NOP						; [22] delay
-	NOP						; [23] delay
-	NOP						; [24] delay
-	NOP						; [25] delay
-	NOP						; [26] delay
-	NOP						; [27] delay
-	NOP						; [28] delay
-	NOP						; [29] delay
-	
-	; ===== BIT 2 =====
-	BSF		PIX_ASM_PORT, PIX_ASM_BIT		; [0] PIX = 1
-	NOP						; [1] delay
-	NOP						; [2] delay
-	NOP						; [3] delay
-	NOP						; [4] delay
-	BTFSC	INDF0, 2		; [5] test bit 2
-	GOTO	Skip_B2_400		; [6] skip if bit=1
-	BCF		PIX_ASM_PORT, PIX_ASM_BIT		; [6] PIX = 0 si bit=0
-Skip_B2_400:
-	NOP						; [7] delay
-	NOP						; [8] delay
-	NOP						; [9] delay
-	NOP						; [10] delay
-	NOP						; [11] delay
-	BCF		PIX_ASM_PORT, PIX_ASM_BIT		; [12] PIX = 0
-	NOP						; [13] delay
-	NOP						; [14] delay
-	NOP						; [15] delay
-	NOP						; [16] delay
-	NOP						; [17] delay
-	NOP						; [18] delay
-	NOP						; [19] delay
-	NOP						; [20] delay
-	NOP						; [21] delay
-	NOP						; [22] delay
-	NOP						; [23] delay
-	NOP						; [24] delay
-	NOP						; [25] delay
-	NOP						; [26] delay
-	NOP						; [27] delay
-	NOP						; [28] delay
-	NOP						; [29] delay
-	
-	; ===== BIT 1 =====
-	BSF		PIX_ASM_PORT, PIX_ASM_BIT		; [0] PIX = 1
-	NOP						; [1] delay
-	NOP						; [2] delay
-	NOP						; [3] delay
-	NOP						; [4] delay
-	BTFSC	INDF0, 1		; [5] test bit 1
-	GOTO	Skip_B1_400		; [6] skip if bit=1
-	BCF		PIX_ASM_PORT, PIX_ASM_BIT		; [6] PIX = 0 si bit=0
-Skip_B1_400:
-	NOP						; [7] delay
-	NOP						; [8] delay
-	NOP						; [9] delay
-	NOP						; [10] delay
-	NOP						; [11] delay
-	BCF		PIX_ASM_PORT, PIX_ASM_BIT		; [12] PIX = 0
-	NOP						; [13] delay
-	NOP						; [14] delay
-	NOP						; [15] delay
-	NOP						; [16] delay
-	NOP						; [17] delay
-	NOP						; [18] delay
-	NOP						; [19] delay
-	NOP						; [20] delay
-	NOP						; [21] delay
-	NOP						; [22] delay
-	NOP						; [23] delay
-	NOP						; [24] delay
-	NOP						; [25] delay
-	NOP						; [26] delay
-	NOP						; [27] delay
-	NOP						; [28] delay
-	NOP						; [29] delay
-	
-	; ===== BIT 0 =====
-	BSF		PIX_ASM_PORT, PIX_ASM_BIT		; [0] PIX = 1
-	NOP						; [1] delay
-	NOP						; [2] delay
-	NOP						; [3] delay
-	NOP						; [4] delay
-	BTFSC	INDF0, 0		; [5] test bit 0
-	GOTO	Skip_B0_400		; [6] skip if bit=1
-	BCF		PIX_ASM_PORT, PIX_ASM_BIT		; [6] PIX = 0 si bit=0
-Skip_B0_400:
-	NOP						; [7] delay
-	NOP						; [8] delay
-	NOP						; [9] delay
-	NOP						; [10] delay
-	NOP						; [11] delay
-	BCF		PIX_ASM_PORT, PIX_ASM_BIT		; [12] PIX = 0
-	NOP						; [13] delay
-	NOP						; [14] delay
-	NOP						; [15] delay
-	NOP						; [16] delay
-	NOP						; [17] delay
-	NOP						; [18] delay
-	NOP						; [19] delay
-	NOP						; [20] delay
-	NOP						; [21] delay
-	NOP						; [22] delay
-	NOP						; [23] delay
-	NOP						; [24] delay
-	NOP						; [25] delay
-	NOP						; [26] delay
-	NOP						; [27] delay
-	NOP						; [28] delay
-	
-	; ===== CONTROL DE LOOP =====
-	DECFSZ	@i, F			; [29] decrementar contador
-	GOTO	Salto48_400		; [0-1] si no es cero, continuar
-	GOTO	Listo48_400		; [0-1] si es cero, terminar
-
-Salto48_400:
-	INCF	FSR0L, F		; [2] incrementar puntero
-	GOTO	SendByte48_400	; [3-4] volver al inicio
+	FSR0L++;				//incremento puntero
+	delay_cycles(6);		//completa el bit 0 hasta 30 ciclos
+	goto SendByte48_400;	//vuelve al principio
 
 Listo48_400:
-	NOP						; [2] delay
-	NOP						; [3] delay
-	NOP						; [4] delay
-	; Fin de transmision
-#endasm
+	//Fin de transmision, la linea ya esta en bajo
 
 #endif	//Fin de envio de datos a 48Mhz
 
@@ -1103,107 +628,106 @@ Listo1:
 	
 #else
 //Envio de datos a 400Khz (32Mhz clock)
-//20 instrucciones por cada bit: HHHHHHxxxxxxLLLLLLLLLL
-//OUT instructions:              ^     ^     ^          (T=0,6,14)
-//270/1.25  900/1.25
-//540 -1800
+//20 ciclos por bit de 125ns = 2.5us (400KHz)
+//T0H = 4 ciclos = 500ns  (WS2811: 500ns +-150ns)
+//T1H = 10 ciclos = 1.25us (WS2811: 1.2us +-150ns)
+//El control del bucle se hace con la linea ya en bajo, despues del bit 0, asi
+//que el ultimo bit de cada byte es un poco mas largo (no afecta a los LEDs).
 
-#warning crear funcion en asm con bucle, ya que los tiempos son menos criticos
-SendByte2:					//Clk	Instr
+SendByte2:					//Clk
 	//bit7 ---
-	output_high(PIX_PIN);	//0		1
-	delay_cycles(1);		//1-4	4
-	if(!bit_test(INDF0, 7))	//5		1
-		output_low(PIX_PIN);//6		1
-	delay_cycles(7);		//7-13	7
-	output_low(PIX_PIN);	//14	1
-	delay_cycles(5);		//15-19	5
+	output_high(PIX_PIN);	//0
+	delay_cycles(2);		//1-2
+	if(!bit_test(INDF0, 7))	//3
+		output_low(PIX_PIN);//4		T0H = 4 ciclos
+	delay_cycles(5);		//5-9
+	output_low(PIX_PIN);	//10		T1H = 10 ciclos
+	delay_cycles(9);		//11-19
 	
 	//bit6 ---
-	output_high(PIX_PIN);	//0		1
-	delay_cycles(1);		//1-4	4
-	if(!bit_test(INDF0, 6))	//5		1
-		output_low(PIX_PIN);//6		1
-	delay_cycles(7);		//7-13	7
-	output_low(PIX_PIN);	//14	1
-	delay_cycles(5);		//15-19	5
+	output_high(PIX_PIN);	//0
+	delay_cycles(2);		//1-2
+	if(!bit_test(INDF0, 6))	//3
+		output_low(PIX_PIN);//4		T0H = 4 ciclos
+	delay_cycles(5);		//5-9
+	output_low(PIX_PIN);	//10		T1H = 10 ciclos
+	delay_cycles(9);		//11-19
 	
 	//bit5 ---
-	output_high(PIX_PIN);	//0		1
-	delay_cycles(1);		//1-4	4
-	if(!bit_test(INDF0, 5))	//5		1
-		output_low(PIX_PIN);//6		1
-	delay_cycles(7);		//7-13	7
-	output_low(PIX_PIN);	//14	1
-	delay_cycles(5);		//15-19	5
+	output_high(PIX_PIN);	//0
+	delay_cycles(2);		//1-2
+	if(!bit_test(INDF0, 5))	//3
+		output_low(PIX_PIN);//4		T0H = 4 ciclos
+	delay_cycles(5);		//5-9
+	output_low(PIX_PIN);	//10		T1H = 10 ciclos
+	delay_cycles(9);		//11-19
 	
 	//bit4 ---
-	output_high(PIX_PIN);	//0		1
-	delay_cycles(1);		//1-4	4
-	if(!bit_test(INDF0, 4))	//5		1
-		output_low(PIX_PIN);//6		1
-	delay_cycles(7);		//7-13	7
-	output_low(PIX_PIN);	//14	1
-	delay_cycles(5);		//15-19	5
+	output_high(PIX_PIN);	//0
+	delay_cycles(2);		//1-2
+	if(!bit_test(INDF0, 4))	//3
+		output_low(PIX_PIN);//4		T0H = 4 ciclos
+	delay_cycles(5);		//5-9
+	output_low(PIX_PIN);	//10		T1H = 10 ciclos
+	delay_cycles(9);		//11-19
 	
 	//bit3 ---
-	output_high(PIX_PIN);	//0		1
-	delay_cycles(1);		//1-4	4
-	if(!bit_test(INDF0, 3))	//5		1
-		output_low(PIX_PIN);//6		1
-	delay_cycles(7);		//7-13	7
-	output_low(PIX_PIN);	//14	1
-	delay_cycles(5);		//15-19	5
+	output_high(PIX_PIN);	//0
+	delay_cycles(2);		//1-2
+	if(!bit_test(INDF0, 3))	//3
+		output_low(PIX_PIN);//4		T0H = 4 ciclos
+	delay_cycles(5);		//5-9
+	output_low(PIX_PIN);	//10		T1H = 10 ciclos
+	delay_cycles(9);		//11-19
 	
 	//bit2 ---
-	output_high(PIX_PIN);	//0		1
-	delay_cycles(1);		//1-4	4
-	if(!bit_test(INDF0, 2))	//5		1
-		output_low(PIX_PIN);//6		1
-	delay_cycles(7);		//7-13	7
-	output_low(PIX_PIN);	//14	1
-	delay_cycles(5);		//15-19	5
+	output_high(PIX_PIN);	//0
+	delay_cycles(2);		//1-2
+	if(!bit_test(INDF0, 2))	//3
+		output_low(PIX_PIN);//4		T0H = 4 ciclos
+	delay_cycles(5);		//5-9
+	output_low(PIX_PIN);	//10		T1H = 10 ciclos
+	delay_cycles(9);		//11-19
 	
 	//bit1 ---
-	output_high(PIX_PIN);	//0		1
-	delay_cycles(1);		//1-4	4
-	if(!bit_test(INDF0, 1))	//5		1
-		output_low(PIX_PIN);//6		1
-	delay_cycles(7);		//7-13	7
-	output_low(PIX_PIN);	//14	1
-	delay_cycles(5);		//15-19	5
+	output_high(PIX_PIN);	//0
+	delay_cycles(2);		//1-2
+	if(!bit_test(INDF0, 1))	//3
+		output_low(PIX_PIN);//4		T0H = 4 ciclos
+	delay_cycles(5);		//5-9
+	output_low(PIX_PIN);	//10		T1H = 10 ciclos
+	delay_cycles(9);		//11-19
 	
 	//bit0 ---
-	output_high(PIX_PIN);	//0		1
-	delay_cycles(1);		//1-4	4
-	if(!bit_test(INDF0, 7))	//5		1
-		output_low(PIX_PIN);//6		1
-
+	output_high(PIX_PIN);	//0
+	delay_cycles(2);		//1-2
+	if(!bit_test(INDF0, 0))	//3
+		output_low(PIX_PIN);//4		T0H = 4 ciclos
+	delay_cycles(5);		//5-9
+	output_low(PIX_PIN);	//10		T1H = 10 ciclos
+	
 #asm
-	DECFSZ	i, F			//7		1	decrementar contador de bytes enviados, si es cero salta 1 -> listo.
-	GOTO	Salto2			//8-9	2	salta 1 instruccion (no me deja usar GOTO $+2 ni BRA 2 ¿?)
-	GOTO	Listo2			//8-9	2	todo enviado. Salir
+	DECFSZ	i, F			//decrementar contador de bytes, si es cero salta -> listo
+	GOTO	Salto2
+	GOTO	Listo2
 #endasm
 Salto2:
-	FSR0L++;				//10	1	incremento puntero
-	delay_cycles(1);		//11-13	3
-	output_low(PIX_PIN);	//14	1
-	delay_cycles(2);		//15-17	3
-	goto SendByte2;			//18-19	2	vuelve al principio
+	FSR0L++;				//incremento puntero
+	delay_cycles(1);		//completa el bit 0 hasta 20 ciclos
+	goto SendByte2;			//vuelve al principio
 
-Listo2:	
-	delay_cycles(2);		//15-19	2
-	//Fin de transmision
+Listo2:
+	//Fin de transmision, la linea ya esta en bajo
 
 #endif	//Fin de envio de datos a 400Khz	//Fin de envio de datos a 24MHz
 
 #ifdef PIX_DELAY_TIMER2
-	//La demora de 50uS se genera con el Timer2
+	//La demora de reset se genera con el Timer2
 	TMR2 = 0;			//Reinicio contador de Timer2
 	TMR2IF = FALSE;		//Quito flag de interrupcion
 #else
-	//La demora de 50uS se genera con un delay
-	delay_us(50);		//espero 50uS para volver a enviar
+	//La demora de reset se genera con un delay
+	delay_us(PIX_RESET_US);	//espero el tiempo de reset para volver a enviar
 #endif	//Fin de la estructura principal de seleccion de frecuencia
 
 	GIE = GIEval;		//restauro valor de GIE
