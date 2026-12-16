@@ -59,7 +59,9 @@
 
 El tiempo de reset por defecto es de **300 µs** porque los WS2812B actuales
 necesitan más de 280 µs para mostrar los datos; los WS2811 y WS2812 antiguos se
-conforman con 50 µs (`#define PIX_RESET_US 50`). Con `PIX_DELAY_TIMER2` el
+conforman con 50 µs (`#define PIX_RESET_US 50`). Se redondea a múltiplos de
+50 µs; la espera se hace en tramos de 50 µs para no añadir una subrutina de
+retardo (la librería ocupa 7 palabras más que la versión 0.3.2). Con `PIX_DELAY_TIMER2` el
 máximo es de unos 340 µs a 48 MHz.
 
 ---

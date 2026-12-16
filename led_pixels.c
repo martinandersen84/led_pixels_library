@@ -727,7 +727,10 @@ Listo2:
 	TMR2IF = FALSE;		//Quito flag de interrupcion
 #else
 	//La demora de reset se genera con un delay
-	delay_us(PIX_RESET_US);	//espero el tiempo de reset para volver a enviar
+	//en tramos de 50uS: un delay_us() de mas de ~250uS genera una subrutina
+	//que ocupa mas ROM. i vale 0 aqui, se reutiliza como contador
+	for(i = (PIX_RESET_US + 49) / 50; i; i--)
+		delay_us(50);
 #endif	//Fin de la estructura principal de seleccion de frecuencia
 
 	GIE = GIEval;		//restauro valor de GIE

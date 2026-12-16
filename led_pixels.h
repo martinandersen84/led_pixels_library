@@ -58,7 +58,7 @@
  * 
  * Entre cada trama de datos la linea tiene que estar en bajo un tiempo de reset:
  * mas de 50uS en WS2811 y WS2812 antiguos, mas de 280uS en WS2812B actuales.
- * Por defecto son 300uS; se puede cambiar con:
+ * Por defecto son 300uS (se redondea a multiplos de 50uS); se puede cambiar con:
  * #define PIX_RESET_US	300
  * Podemos usar un delay,
  * que bloquea la ejecucion del programa o podemos usar el Timer 2 para poder
