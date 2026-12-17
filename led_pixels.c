@@ -10,7 +10,12 @@ void InitPixels(void){
 	//Configura Timer2 para desbordar cada PIX_RESET_US, pero no genera interrupcion
 #ifdef PIX_DELAY_TIMER2
 	//Timer2 con divisor 16: cuenta a CLOCK/64
+	#ifdef T2_CLK_INTERNAL
+	//16F152xx/153xx: Timer2 elige su reloj; sin esto cuenta el pin T2IN
+	setup_timer_2(T2_CLK_INTERNAL | T2_DIV_BY_16, PIX_T2_PERIODO - 1, 1);
+	#else
 	setup_timer_2(T2_DIV_BY_16, PIX_T2_PERIODO - 1, 1);
+	#endif
 	disable_interrupts(INT_TIMER2);
 #endif
 	output_low(PIX_PIN);

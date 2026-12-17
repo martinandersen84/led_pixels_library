@@ -207,7 +207,11 @@
 #byte INDF0	= getenv("SFR:INDF0")
 #byte FSR0L	= getenv("SFR:FSR0L")
 #byte FSR0H	= getenv("SFR:FSR0H")
+#if getenv("SFR_VALID:T2TMR") == 1
+#byte TMR2	= getenv("SFR:T2TMR")	//16F152xx/153xx: Timer2 se llama T2TMR
+#else
 #byte TMR2	= getenv("SFR:TMR2")
+#endif
 #bit GIE	= getenv("BIT:GIE")
 #bit TMR2IF	= getenv("BIT:TMR2IF")
 
