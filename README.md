@@ -152,6 +152,12 @@ Todos los modos envían bien 85 LEDs.
 El último bit de cada byte es algo más largo (el bucle se ejecuta con la línea
 en bajo), lo que no afecta a los LEDs.
 
+En PIC18 (comprobado con el contador de ciclos en un 18F24K50) los tiempos son
+los mismos de la tabla. CCS traduce allí el `if(!bit_test(...)) output_low()`
+del bucle con una instrucción más que en PIC16, y la librería lo compensa sola
+según la familia (`getenv("BITS_PER_INSTRUCTION")`). Hace falta `#use fast_io`
+en el puerto del pin, igual que en PIC16.
+
 ---
 
 ## 🔓 Licencia

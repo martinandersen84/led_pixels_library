@@ -242,6 +242,21 @@ int i;				//Loop
 	FSR0L = Pixels;
 	FSR0H = Pixels >> 8;
 
+	//PIC18: el compilador traduce if(!bit_test(INDF0, n)) output_low() como
+	//BTFSC + BRA + BCF: ocupa 3 ciclos en los dos casos y baja el pin un ciclo mas
+	//tarde que en PIC16 (BTFSS + BCF, 2 ciclos). Se quita ese ciclo de la espera
+	//de antes del if. La rutina de 16/32MHz no tiene espera antes del if: en PIC18
+	//usa BTFSS + BCF en ensamblador (ASIS, para que CCS no anada un MOVLB).
+	//Al final de cada byte el PIC18 incrementa FSR0 entero (MOVF POSTINC0) y no
+	//necesita los cambios de banco del PIC16: PIX_SOLO_PIC18(n) completa el bit 0.
+#if getenv("BITS_PER_INSTRUCTION") == 16
+	#define PIX_ESPERA_IF(n)		delay_cycles((n) - 1)
+	#define PIX_SOLO_PIC18(n)		delay_cycles(n)
+#else
+	#define PIX_ESPERA_IF(n)		delay_cycles(n)
+	#define PIX_SOLO_PIC18(n)
+#endif
+
 	//esta instruccion es para que el compilador se mueva al banco correcto antes de
 	//empezar con el envio de datos
 	output_low(PIX_PIN);
@@ -261,7 +276,7 @@ int i;				//Loop
 SendByte48_800:				//Clk	Instr   Tiempo
 	//bit7 ---
 	output_high(PIX_PIN);	//0		1       83.33ns
-	delay_cycles(2);		//1-3	3       250ns
+	PIX_ESPERA_IF(2);		//1-3	3       250ns
 	if(!bit_test(INDF0, 7))	//4		1       83.33ns
 		output_low(PIX_PIN);//5		1       83.33ns
 	delay_cycles(5);		//6-9	4       333.33ns
@@ -270,7 +285,7 @@ SendByte48_800:				//Clk	Instr   Tiempo
 	
 	//bit6 ---
 	output_high(PIX_PIN);	//0		1       83.33ns
-	delay_cycles(2);		//1-3	3       250ns
+	PIX_ESPERA_IF(2);		//1-3	3       250ns
 	if(!bit_test(INDF0, 6))	//4		1       83.33ns
 		output_low(PIX_PIN);//5		1       83.33ns
 	delay_cycles(5);		//6-9	4       333.33ns
@@ -279,7 +294,7 @@ SendByte48_800:				//Clk	Instr   Tiempo
 	
 	//bit5 ---
 	output_high(PIX_PIN);	//0		1       83.33ns
-	delay_cycles(2);		//1-3	3       250ns
+	PIX_ESPERA_IF(2);		//1-3	3       250ns
 	if(!bit_test(INDF0, 5))	//4		1       83.33ns
 		output_low(PIX_PIN);//5		1       83.33ns
 	delay_cycles(5);		//6-9	4       333.33ns
@@ -288,7 +303,7 @@ SendByte48_800:				//Clk	Instr   Tiempo
 	
 	//bit4 ---
 	output_high(PIX_PIN);	//0		1       83.33ns
-	delay_cycles(2);		//1-3	3       250ns
+	PIX_ESPERA_IF(2);		//1-3	3       250ns
 	if(!bit_test(INDF0, 4))	//4		1       83.33ns
 		output_low(PIX_PIN);//5		1       83.33ns
 	delay_cycles(5);		//6-9	4       333.33ns
@@ -297,7 +312,7 @@ SendByte48_800:				//Clk	Instr   Tiempo
 	
 	//bit3 ---
 	output_high(PIX_PIN);	//0		1       83.33ns
-	delay_cycles(2);		//1-3	3       250ns
+	PIX_ESPERA_IF(2);		//1-3	3       250ns
 	if(!bit_test(INDF0, 3))	//4		1       83.33ns
 		output_low(PIX_PIN);//5		1       83.33ns
 	delay_cycles(5);		//6-9	4       333.33ns
@@ -306,7 +321,7 @@ SendByte48_800:				//Clk	Instr   Tiempo
 	
 	//bit2 ---
 	output_high(PIX_PIN);	//0		1       83.33ns
-	delay_cycles(2);		//1-3	3       250ns
+	PIX_ESPERA_IF(2);		//1-3	3       250ns
 	if(!bit_test(INDF0, 2))	//4		1       83.33ns
 		output_low(PIX_PIN);//5		1       83.33ns
 	delay_cycles(5);		//6-9	4       333.33ns
@@ -315,7 +330,7 @@ SendByte48_800:				//Clk	Instr   Tiempo
 	
 	//bit1 ---
 	output_high(PIX_PIN);	//0		1       83.33ns
-	delay_cycles(2);		//1-3	3       250ns
+	PIX_ESPERA_IF(2);		//1-3	3       250ns
 	if(!bit_test(INDF0, 1))	//4		1       83.33ns
 		output_low(PIX_PIN);//5		1       83.33ns
 	delay_cycles(5);		//6-9	4       333.33ns
@@ -324,7 +339,7 @@ SendByte48_800:				//Clk	Instr   Tiempo
 	
 	//bit0 ---
 	output_high(PIX_PIN);	//0		1
-	delay_cycles(2);		//1-2	2
+	PIX_ESPERA_IF(2);		//1-2	2
 	if(!bit_test(INDF0, 0))	//3		1
 		output_low(PIX_PIN);//4		1
 	
@@ -335,8 +350,16 @@ SendByte48_800:				//Clk	Instr   Tiempo
 #endasm
 
 Salto48_800:
+#if getenv("BITS_PER_INSTRUCTION") == 16
+	#asm ASIS
+	MOVF	POSTINC0, W		//8		1	incrementar puntero (PIC18: FSR0 entero, 1 ciclo)
+	#endasm
+#else
 	FSR0L++;				//8		1	incrementar puntero
+#endif
+	PIX_SOLO_PIC18(2);		//		PIC18: T1H del bit 0 igual que en PIC16
 	output_low(PIX_PIN);	//9		1
+	PIX_SOLO_PIC18(1);		//		PIC18: bit 0 de 15 ciclos
 	goto SendByte48_800;	//10-11	2	vuelve al principio
 
 Listo48_800:
@@ -354,7 +377,7 @@ Listo48_800:
 SendByte48_400:				//Clk
 	//bit7 ---
 	output_high(PIX_PIN);	//0
-	delay_cycles(4);		//1-4
+	PIX_ESPERA_IF(4);		//1-4
 	if(!bit_test(INDF0, 7))	//5
 		output_low(PIX_PIN);//6		T0H = 6 ciclos
 	delay_cycles(8);		//7-14
@@ -363,7 +386,7 @@ SendByte48_400:				//Clk
 	
 	//bit6 ---
 	output_high(PIX_PIN);	//0
-	delay_cycles(4);		//1-4
+	PIX_ESPERA_IF(4);		//1-4
 	if(!bit_test(INDF0, 6))	//5
 		output_low(PIX_PIN);//6		T0H = 6 ciclos
 	delay_cycles(8);		//7-14
@@ -372,7 +395,7 @@ SendByte48_400:				//Clk
 	
 	//bit5 ---
 	output_high(PIX_PIN);	//0
-	delay_cycles(4);		//1-4
+	PIX_ESPERA_IF(4);		//1-4
 	if(!bit_test(INDF0, 5))	//5
 		output_low(PIX_PIN);//6		T0H = 6 ciclos
 	delay_cycles(8);		//7-14
@@ -381,7 +404,7 @@ SendByte48_400:				//Clk
 	
 	//bit4 ---
 	output_high(PIX_PIN);	//0
-	delay_cycles(4);		//1-4
+	PIX_ESPERA_IF(4);		//1-4
 	if(!bit_test(INDF0, 4))	//5
 		output_low(PIX_PIN);//6		T0H = 6 ciclos
 	delay_cycles(8);		//7-14
@@ -390,7 +413,7 @@ SendByte48_400:				//Clk
 	
 	//bit3 ---
 	output_high(PIX_PIN);	//0
-	delay_cycles(4);		//1-4
+	PIX_ESPERA_IF(4);		//1-4
 	if(!bit_test(INDF0, 3))	//5
 		output_low(PIX_PIN);//6		T0H = 6 ciclos
 	delay_cycles(8);		//7-14
@@ -399,7 +422,7 @@ SendByte48_400:				//Clk
 	
 	//bit2 ---
 	output_high(PIX_PIN);	//0
-	delay_cycles(4);		//1-4
+	PIX_ESPERA_IF(4);		//1-4
 	if(!bit_test(INDF0, 2))	//5
 		output_low(PIX_PIN);//6		T0H = 6 ciclos
 	delay_cycles(8);		//7-14
@@ -408,7 +431,7 @@ SendByte48_400:				//Clk
 	
 	//bit1 ---
 	output_high(PIX_PIN);	//0
-	delay_cycles(4);		//1-4
+	PIX_ESPERA_IF(4);		//1-4
 	if(!bit_test(INDF0, 1))	//5
 		output_low(PIX_PIN);//6		T0H = 6 ciclos
 	delay_cycles(8);		//7-14
@@ -417,7 +440,7 @@ SendByte48_400:				//Clk
 	
 	//bit0 ---
 	output_high(PIX_PIN);	//0
-	delay_cycles(4);		//1-4
+	PIX_ESPERA_IF(4);		//1-4
 	if(!bit_test(INDF0, 0))	//5
 		output_low(PIX_PIN);//6		T0H = 6 ciclos
 	delay_cycles(8);		//7-14
@@ -429,8 +452,15 @@ SendByte48_400:				//Clk
 	GOTO	Listo48_400
 #endasm
 Salto48_400:
+#if getenv("BITS_PER_INSTRUCTION") == 16
+	#asm ASIS
+	MOVF	POSTINC0, W		//incremento puntero (PIC18: FSR0 entero, 1 ciclo)
+	#endasm
+#else
 	FSR0L++;				//incremento puntero
+#endif
 	delay_cycles(6);		//completa el bit 0 hasta 30 ciclos
+	PIX_SOLO_PIC18(2);
 	goto SendByte48_400;	//vuelve al principio
 
 Listo48_400:
@@ -452,7 +482,7 @@ Listo48_400:
 SendByte24_400:				//Clk	Instr
 	//bit7 ---
 	output_high(PIX_PIN);	//0		1
-	delay_cycles(2);		//1-2	2
+	PIX_ESPERA_IF(2);		//1-2	2
 	if(!bit_test(INDF0, 7))	//3		1
 		output_low(PIX_PIN);//4		1
 	delay_cycles(4);		//5-8	4
@@ -461,7 +491,7 @@ SendByte24_400:				//Clk	Instr
 	
 	//bit6 ---
 	output_high(PIX_PIN);	//0		1
-	delay_cycles(2);		//1-2	2
+	PIX_ESPERA_IF(2);		//1-2	2
 	if(!bit_test(INDF0, 6))	//3		1
 		output_low(PIX_PIN);//4		1
 	delay_cycles(4);		//5-8	4
@@ -470,7 +500,7 @@ SendByte24_400:				//Clk	Instr
 	
 	//bit5 ---
 	output_high(PIX_PIN);	//0		1
-	delay_cycles(2);		//1-2	2
+	PIX_ESPERA_IF(2);		//1-2	2
 	if(!bit_test(INDF0, 5))	//3		1
 		output_low(PIX_PIN);//4		1
 	delay_cycles(4);		//5-8	4
@@ -479,7 +509,7 @@ SendByte24_400:				//Clk	Instr
 	
 	//bit4 ---
 	output_high(PIX_PIN);	//0		1
-	delay_cycles(2);		//1-2	2
+	PIX_ESPERA_IF(2);		//1-2	2
 	if(!bit_test(INDF0, 4))	//3		1
 		output_low(PIX_PIN);//4		1
 	delay_cycles(4);		//5-8	4
@@ -488,7 +518,7 @@ SendByte24_400:				//Clk	Instr
 	
 	//bit3 ---
 	output_high(PIX_PIN);	//0		1
-	delay_cycles(2);		//1-2	2
+	PIX_ESPERA_IF(2);		//1-2	2
 	if(!bit_test(INDF0, 3))	//3		1
 		output_low(PIX_PIN);//4		1
 	delay_cycles(4);		//5-8	4
@@ -497,7 +527,7 @@ SendByte24_400:				//Clk	Instr
 	
 	//bit2 ---
 	output_high(PIX_PIN);	//0		1
-	delay_cycles(2);		//1-2	2
+	PIX_ESPERA_IF(2);		//1-2	2
 	if(!bit_test(INDF0, 2))	//3		1
 		output_low(PIX_PIN);//4		1
 	delay_cycles(4);		//5-8	4
@@ -506,7 +536,7 @@ SendByte24_400:				//Clk	Instr
 	
 	//bit1 ---
 	output_high(PIX_PIN);	//0		1
-	delay_cycles(2);		//1-2	2
+	PIX_ESPERA_IF(2);		//1-2	2
 	if(!bit_test(INDF0, 1))	//3		1
 		output_low(PIX_PIN);//4		1
 	delay_cycles(4);		//5-8	4
@@ -515,7 +545,7 @@ SendByte24_400:				//Clk	Instr
 	
 	//bit0 ---
 	output_high(PIX_PIN);	//0		1
-	delay_cycles(2);		//1-2	2
+	PIX_ESPERA_IF(2);		//1-2	2
 	if(!bit_test(INDF0, 0))	//3		1
 		output_low(PIX_PIN);//4		1
 	delay_cycles(4);		//5-8	4
@@ -527,7 +557,13 @@ SendByte24_400:				//Clk	Instr
 	GOTO	Listo24_400		//12	2	todo enviado. Salir
 #endasm
 Salto24_400:
+#if getenv("BITS_PER_INSTRUCTION") == 16
+	#asm ASIS
+	MOVF	POSTINC0, W		//13	1	incrementar puntero (PIC18: FSR0 entero, 1 ciclo)
+	#endasm
+#else
 	FSR0L++;				//13	1	incrementar puntero
+#endif
 	delay_cycles(1);		//14	1
 	goto SendByte24_400;	//0		2	vuelve al principio
 
@@ -558,71 +594,133 @@ Listo24_400:
 SendByte1:					//Clk	Instr
 	//bit7 ---
 	output_high(PIX_PIN);	//0		1
+#if getenv("BITS_PER_INSTRUCTION") == 16
+	#asm ASIS
+	BTFSS	INDF0, 7			//1		1
+	BCF	PIX_PIN / 8 + 9, PIX_PIN % 8	//2		1
+	#endasm
+#else
 	if(!bit_test(INDF0, 7))	//1		1
 		output_low(PIX_PIN);//2		1
+#endif
 	delay_cycles(4);		//3-6	4
 	output_low(PIX_PIN);	//7		1
 	delay_cycles(2);		//8-9	2
 	
 	//bit6 ---
 	output_high(PIX_PIN);	//0		1
+#if getenv("BITS_PER_INSTRUCTION") == 16
+	#asm ASIS
+	BTFSS	INDF0, 6			//1		1
+	BCF	PIX_PIN / 8 + 9, PIX_PIN % 8	//2		1
+	#endasm
+#else
 	if(!bit_test(INDF0, 6))	//1		1
 		output_low(PIX_PIN);//2		1
+#endif
 	delay_cycles(4);		//3-6	4
 	output_low(PIX_PIN);	//7		1
 	delay_cycles(2);		//8-9	2
 	
 	//bit5 ---
 	output_high(PIX_PIN);	//0		1
+#if getenv("BITS_PER_INSTRUCTION") == 16
+	#asm ASIS
+	BTFSS	INDF0, 5			//1		1
+	BCF	PIX_PIN / 8 + 9, PIX_PIN % 8	//2		1
+	#endasm
+#else
 	if(!bit_test(INDF0, 5))	//1		1
 		output_low(PIX_PIN);//2		1
+#endif
 	delay_cycles(4);		//3-6	4
 	output_low(PIX_PIN);	//7		1
 	delay_cycles(2);		//8-9	2
 	
 	//bit4 ---
 	output_high(PIX_PIN);	//0		1
+#if getenv("BITS_PER_INSTRUCTION") == 16
+	#asm ASIS
+	BTFSS	INDF0, 4			//1		1
+	BCF	PIX_PIN / 8 + 9, PIX_PIN % 8	//2		1
+	#endasm
+#else
 	if(!bit_test(INDF0, 4))	//1		1
 		output_low(PIX_PIN);//2		1
+#endif
 	delay_cycles(4);		//3-6	4
 	output_low(PIX_PIN);	//7		1
 	delay_cycles(2);		//8-9	2
 	
 	//bit3 ---
 	output_high(PIX_PIN);	//0		1
+#if getenv("BITS_PER_INSTRUCTION") == 16
+	#asm ASIS
+	BTFSS	INDF0, 3			//1		1
+	BCF	PIX_PIN / 8 + 9, PIX_PIN % 8	//2		1
+	#endasm
+#else
 	if(!bit_test(INDF0, 3))	//1		1
 		output_low(PIX_PIN);//2		1
+#endif
 	delay_cycles(4);		//3-6	4
 	output_low(PIX_PIN);	//7		1
 	delay_cycles(2);		//8-9	2
 	
 	//bit2 ---
 	output_high(PIX_PIN);	//0		1
+#if getenv("BITS_PER_INSTRUCTION") == 16
+	#asm ASIS
+	BTFSS	INDF0, 2			//1		1
+	BCF	PIX_PIN / 8 + 9, PIX_PIN % 8	//2		1
+	#endasm
+#else
 	if(!bit_test(INDF0, 2))	//1		1
 		output_low(PIX_PIN);//2		1
+#endif
 	delay_cycles(4);		//3-6	4
 	output_low(PIX_PIN);	//7		1
 	delay_cycles(2);		//8-9	2
 	
 	//bit1 ---
 	output_high(PIX_PIN);	//0		1
+#if getenv("BITS_PER_INSTRUCTION") == 16
+	#asm ASIS
+	BTFSS	INDF0, 1			//1		1
+	BCF	PIX_PIN / 8 + 9, PIX_PIN % 8	//2		1
+	#endasm
+#else
 	if(!bit_test(INDF0, 1))	//1		1
 		output_low(PIX_PIN);//2		1
+#endif
 	delay_cycles(4);		//3-6	4
 	output_low(PIX_PIN);	//7		1
 	delay_cycles(2);		//8-9	2
 	
 	//bit0 ---
 	output_high(PIX_PIN);	//0		1
+#if getenv("BITS_PER_INSTRUCTION") == 16
+	#asm ASIS
+	BTFSS	INDF0, 0			//1		1
+	BCF	PIX_PIN / 8 + 9, PIX_PIN % 8	//2		1
+	#endasm
+#else
 	if(!bit_test(INDF0, 0))	//1		1
 		output_low(PIX_PIN);//2		1
+#endif
 #asm
 	DECFSZ	i, F			//3		1	decrementar contador de bytes enviados, si es cero salta 1 -> listo.
 	GOTO	Salto1			//4		2	salta 1 instruccion (no me deja usar GOTO $+2 ni BRA 2 ¿?)
 	GOTO	Listo1			//5		2	todo enviado. Salir
 #endasm
 Salto1:
+#if getenv("BITS_PER_INSTRUCTION") == 16
+	#asm ASIS
+	MOVF	POSTINC0, W		//6		1	incremento puntero (PIC18: FSR0 entero, 1 ciclo)
+	#endasm
+#else
 	FSR0L++;				//6		1	incremento puntero
+#endif
 	output_low(PIX_PIN);	//7		1	PIN = LOW
 	goto SendByte1;			//8		2	vuelve al principio
 
@@ -642,7 +740,7 @@ Listo1:
 SendByte2:					//Clk
 	//bit7 ---
 	output_high(PIX_PIN);	//0
-	delay_cycles(2);		//1-2
+	PIX_ESPERA_IF(2);		//1-2
 	if(!bit_test(INDF0, 7))	//3
 		output_low(PIX_PIN);//4		T0H = 4 ciclos
 	delay_cycles(5);		//5-9
@@ -651,7 +749,7 @@ SendByte2:					//Clk
 	
 	//bit6 ---
 	output_high(PIX_PIN);	//0
-	delay_cycles(2);		//1-2
+	PIX_ESPERA_IF(2);		//1-2
 	if(!bit_test(INDF0, 6))	//3
 		output_low(PIX_PIN);//4		T0H = 4 ciclos
 	delay_cycles(5);		//5-9
@@ -660,7 +758,7 @@ SendByte2:					//Clk
 	
 	//bit5 ---
 	output_high(PIX_PIN);	//0
-	delay_cycles(2);		//1-2
+	PIX_ESPERA_IF(2);		//1-2
 	if(!bit_test(INDF0, 5))	//3
 		output_low(PIX_PIN);//4		T0H = 4 ciclos
 	delay_cycles(5);		//5-9
@@ -669,7 +767,7 @@ SendByte2:					//Clk
 	
 	//bit4 ---
 	output_high(PIX_PIN);	//0
-	delay_cycles(2);		//1-2
+	PIX_ESPERA_IF(2);		//1-2
 	if(!bit_test(INDF0, 4))	//3
 		output_low(PIX_PIN);//4		T0H = 4 ciclos
 	delay_cycles(5);		//5-9
@@ -678,7 +776,7 @@ SendByte2:					//Clk
 	
 	//bit3 ---
 	output_high(PIX_PIN);	//0
-	delay_cycles(2);		//1-2
+	PIX_ESPERA_IF(2);		//1-2
 	if(!bit_test(INDF0, 3))	//3
 		output_low(PIX_PIN);//4		T0H = 4 ciclos
 	delay_cycles(5);		//5-9
@@ -687,7 +785,7 @@ SendByte2:					//Clk
 	
 	//bit2 ---
 	output_high(PIX_PIN);	//0
-	delay_cycles(2);		//1-2
+	PIX_ESPERA_IF(2);		//1-2
 	if(!bit_test(INDF0, 2))	//3
 		output_low(PIX_PIN);//4		T0H = 4 ciclos
 	delay_cycles(5);		//5-9
@@ -696,7 +794,7 @@ SendByte2:					//Clk
 	
 	//bit1 ---
 	output_high(PIX_PIN);	//0
-	delay_cycles(2);		//1-2
+	PIX_ESPERA_IF(2);		//1-2
 	if(!bit_test(INDF0, 1))	//3
 		output_low(PIX_PIN);//4		T0H = 4 ciclos
 	delay_cycles(5);		//5-9
@@ -705,7 +803,7 @@ SendByte2:					//Clk
 	
 	//bit0 ---
 	output_high(PIX_PIN);	//0
-	delay_cycles(2);		//1-2
+	PIX_ESPERA_IF(2);		//1-2
 	if(!bit_test(INDF0, 0))	//3
 		output_low(PIX_PIN);//4		T0H = 4 ciclos
 	delay_cycles(5);		//5-9
@@ -717,8 +815,15 @@ SendByte2:					//Clk
 	GOTO	Listo2
 #endasm
 Salto2:
+#if getenv("BITS_PER_INSTRUCTION") == 16
+	#asm ASIS
+	MOVF	POSTINC0, W		//incremento puntero (PIC18: FSR0 entero, 1 ciclo)
+	#endasm
+#else
 	FSR0L++;				//incremento puntero
+#endif
 	delay_cycles(1);		//completa el bit 0 hasta 20 ciclos
+	PIX_SOLO_PIC18(2);
 	goto SendByte2;			//vuelve al principio
 
 Listo2:

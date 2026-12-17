@@ -155,7 +155,7 @@
 #endif
 
 //si no se ha definido PIX_400KHZ funciona a 800KHZ por defecto
-#ifndef PIX_400KHZ
+#if !defined(PIX_400KHZ) && !defined(PIX_800KHZ)
 #define PIX_800KHZ
 #endif
 
@@ -207,6 +207,9 @@
 #byte INDF0	= getenv("SFR:INDF0")
 #byte FSR0L	= getenv("SFR:FSR0L")
 #byte FSR0H	= getenv("SFR:FSR0H")
+#if getenv("BITS_PER_INSTRUCTION") == 16
+#byte POSTINC0	= getenv("SFR:POSTINC0")	//PIC18: lee INDF0 e incrementa FSR0 (16 bits)
+#endif
 #if getenv("SFR_VALID:T2TMR") == 1
 #byte TMR2	= getenv("SFR:T2TMR")	//16F152xx/153xx: Timer2 se llama T2TMR
 #else
